@@ -16,3 +16,13 @@ kubectl -n treehouse create secret generic treehouse-token --from-literal=token=
 
 The development deploy (`scripts/deploy-local.sh`) uses the same chart with `dev=true`. Do not run
 it once the GitOps controller manages the namespace.
+
+## Moving a development deploy to GitOps
+
+If the namespace already holds a development deploy, delete its `query` and `ingest` Deployments
+before the first manual sync. Their mounted code could otherwise override the release images. The
+data volumes are kept.
+
+```sh
+kubectl -n treehouse delete deployment query ingest
+```
