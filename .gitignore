@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.treehouse/
+.terraform/
+*.tfstate*
+.env*
+.deploy.log

@@ -1,0 +1,64 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: terraform-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: terraform-apply
+  annotations:
+    # Argo CD reruns this on every sync; applying an unchanged table does nothing.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels: {app: terraform}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {{- include "treehouse.podSecurity" . | nindent 8 }}
+      containers:
+        - name: terraform
+          {{- if .Values.dev }}
+          image: hashicorp/terraform:1.14@sha256:1d10ec4073f4ddbdf34a28540a3b9250852ab500cb1c53f68c8bd17d82f474d8
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir -p /work/envs/local /work/modules/table
+              cp /src/env.tf /work/envs/local/main.tf
+              cp /src/table.tf /work/modules/table/main.tf
+              cd /work/envs/local
+              export TF_DATA_DIR=/state/.terraform
+              terraform init -input=false -no-color
+              terraform apply -input=false -no-color -auto-approve -state=/state/terraform.tfstate
+          {{- else }}
+          image: {{ required "images.terraform is required" .Values.images.terraform }}
+          {{- end }}
+          env: [{name: HOME, value: /work}]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext: {{- include "treehouse.security" . | nindent 12 }}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: state, mountPath: /state}
+            {{- if .Values.dev }}
+            - {name: src, mountPath: /src}
+            {{- end }}
+      volumes:
+        - name: work
+          emptyDir: {}
+        - name: state
+          persistentVolumeClaim: {claimName: terraform-state}
+        {{- if .Values.dev }}
+        - name: src
+          configMap: {name: terraform-src}
+        {{- end }}

@@ -1,0 +1,70 @@
+{{- $root := . }}
+{{- range $fn := list (dict "name" "query" "memory" "1024" "limit" "1Gi") (dict "name" "ingest" "memory" "2048" "limit" "2Gi") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fn.name }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ $fn.name }}}
+  template:
+    metadata:
+      labels: {app: {{ $fn.name }}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "treehouse.podSecurity" $root | nindent 8 }}
+      {{- if $root.Values.dev }}
+      initContainers:
+        - name: unpack
+          image: {{ $root.Values.images.gateway }}
+          command: ["tar", "-xzf", "/package/code.tar.gz", "-C", "/var/task"]
+          volumeMounts:
+            - {name: package, mountPath: /package}
+            - {name: task, mountPath: /var/task}
+          securityContext: {{- include "treehouse.security" $root | nindent 12 }}
+      {{- end }}
+      containers:
+        - name: lambda
+          {{- if $root.Values.dev }}
+          image: public.ecr.aws/lambda/nodejs:24@sha256:7614fb6a59bdd56e29b23f0fc05cf6a260e5553f7359ca38961e267d8aa01525
+          args: [index.handler]
+          {{- else }}
+          image: {{ required (printf "images.%s is required" $fn.name) (index $root.Values.images $fn.name) }}
+          {{- end }}
+          env:
+            - {name: TREEHOUSE_TABLE, value: treehouse}
+            - {name: TREEHOUSE_DYNAMO_ENDPOINT, value: "http://dynamodb:8000"}
+            - name: TREEHOUSE_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ $root.Values.tokenSecret }}, key: token}}
+            - {name: AWS_REGION, value: us-east-1}
+            - {name: AWS_ACCESS_KEY_ID, value: local}
+            - {name: AWS_SECRET_ACCESS_KEY, value: local}
+            - {name: AWS_LAMBDA_FUNCTION_TIMEOUT, value: "900"}
+            - {name: AWS_LAMBDA_FUNCTION_MEMORY_SIZE, value: "{{ $fn.memory }}"}
+          ports: [{containerPort: 8080}]
+          readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 3}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "2", memory: {{ $fn.limit }}}
+          securityContext: {{- include "treehouse.security" $root | nindent 12 }}
+          {{- if $root.Values.dev }}
+          volumeMounts: [{name: task, mountPath: /var/task}]
+          {{- end }}
+      {{- if $root.Values.dev }}
+      volumes:
+        - name: package
+          configMap: {name: {{ $fn.name }}-code}
+        - name: task
+          emptyDir: {}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn.name }}
+spec:
+  selector: {app: {{ $fn.name }}}
+  ports: [{port: 8080, targetPort: 8080}]
+{{- end }}

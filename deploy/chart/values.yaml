@@ -1,0 +1,17 @@
+# Release images, pinned by digest: <registry>/treehouse-query@sha256:...
+images:
+  query: ""
+  ingest: ""
+  terraform: ""
+  gateway: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+  dynamodb: amazon/dynamodb-local:3.3.0@sha256:d89f8fcc6b1a39cb35976c248ed42a28c66ae00dc043099210f5571e42648ab4
+
+# Development without a registry: run stock images and load the build output from ConfigMaps
+# that scripts/deploy-local.sh creates.
+dev: false
+
+# Created out of band and referenced by name. Key: token.
+tokenSecret: treehouse-token
+
+dynamodb:
+  storage: 5Gi

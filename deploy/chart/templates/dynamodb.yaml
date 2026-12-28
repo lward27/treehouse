@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dynamodb-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ .Values.dynamodb.storage }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dynamodb
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: dynamodb}
+  template:
+    metadata:
+      labels: {app: dynamodb}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "treehouse.podSecurity" . | nindent 8 }}
+      containers:
+        - name: dynamodb
+          image: {{ .Values.images.dynamodb }}
+          args: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/data", "-disableTelemetry"]
+          ports: [{containerPort: 8000}]
+          readinessProbe: {tcpSocket: {port: 8000}, periodSeconds: 3}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          securityContext: {{- include "treehouse.security" . | nindent 12 }}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: dynamodb-data}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dynamodb
+spec:
+  selector: {app: dynamodb}
+  ports: [{port: 8000, targetPort: 8000}]

@@ -1,0 +1,4 @@
+apiVersion: v2
+name: treehouse
+description: Local stack - DynamoDB Local, both Lambdas on the runtime emulator, and a Function URL stand-in
+version: 0.1.0

@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gateway-code
+data:
+  gateway.mjs: {{ .Files.Get "files/gateway.mjs" | toJson }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: gateway}
+  template:
+    metadata:
+      labels: {app: gateway}
+      annotations:
+        checksum/code: {{ .Files.Get "files/gateway.mjs" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "treehouse.podSecurity" . | nindent 8 }}
+      containers:
+        - name: gateway
+          image: {{ .Values.images.gateway }}
+          command: ["node", "/app/gateway.mjs"]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 3}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          securityContext:
+            {{- include "treehouse.security" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes:
+        - name: app
+          configMap: {name: gateway-code}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector: {app: gateway}
+  ports: [{port: 8080, targetPort: 8080}]

@@ -1,0 +1,42 @@
+# The same stack on one machine with Docker, for working without the cluster.
+#   TREEHOUSE_TOKEN=$(openssl rand -hex 32) docker compose -f deploy/compose.yaml up --build -d
+name: treehouse
+x-lambda: &lambda
+  environment:
+    TREEHOUSE_TABLE: treehouse
+    TREEHOUSE_DYNAMO_ENDPOINT: http://dynamodb:8000
+    TREEHOUSE_TOKEN: ${TREEHOUSE_TOKEN:?set TREEHOUSE_TOKEN}
+    AWS_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+    AWS_LAMBDA_FUNCTION_TIMEOUT: "900"
+  user: "1000:1000"
+  depends_on:
+    terraform: {condition: service_completed_successfully}
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.0@sha256:d89f8fcc6b1a39cb35976c248ed42a28c66ae00dc043099210f5571e42648ab4
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data", "-disableTelemetry"]
+    user: root
+    volumes: ["dynamodb:/home/dynamodblocal/data"]
+  terraform:
+    build: {context: .., target: terraform}
+    user: root
+    volumes: ["terraform-state:/state", "/work"]
+    depends_on: [dynamodb]
+    restart: on-failure:5
+  query:
+    <<: *lambda
+    build: {context: .., target: query}
+  ingest:
+    <<: *lambda
+    build: {context: .., target: ingest}
+  gateway:
+    image: node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+    command: ["node", "/app/gateway.mjs"]
+    volumes: ["./chart/files/gateway.mjs:/app/gateway.mjs:ro"]
+    ports: ["127.0.0.1:${TREEHOUSE_PORT:-8080}:8080"]
+    depends_on: [query, ingest]
+volumes:
+  dynamodb:
+  terraform-state:
