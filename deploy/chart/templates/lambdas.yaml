@@ -38,6 +38,13 @@ spec:
             - {name: TREEHOUSE_DYNAMO_ENDPOINT, value: "http://dynamodb:8000"}
             - name: TREEHOUSE_TOKEN
               valueFrom: {secretKeyRef: {name: {{ $root.Values.tokenSecret }}, key: token}}
+            {{- with $root.Values.embed }}
+            {{- if .url }}
+            - {name: TREEHOUSE_EMBED_URL, value: {{ .url | quote }}}
+            - {name: TREEHOUSE_EMBED_MODEL, value: {{ .model | quote }}}
+            - {name: TREEHOUSE_EMBED_DIMS, value: {{ .dims | quote }}}
+            {{- end }}
+            {{- end }}
             - {name: AWS_REGION, value: us-east-1}
             - {name: AWS_ACCESS_KEY_ID, value: local}
             - {name: AWS_SECRET_ACCESS_KEY, value: local}

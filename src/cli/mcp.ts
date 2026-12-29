@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { TOOLS } from '../core/tools.ts';
 import { connect, type Endpoint } from './config.ts';
 import { checkout, scan } from './repo.ts';
-import { sync } from './sync.ts';
+import { embed, sync } from './sync.ts';
 
 export async function serve(dir: string) {
   let endpoint: Endpoint | undefined;
@@ -38,8 +38,12 @@ export async function serve(dir: string) {
     const fingerprint = JSON.stringify([co.repo, co.ref, scan(co.root).files]);
     if (fingerprint !== synced) {
       try {
-        syncedRef = (await sync((await open()).endpoint, dir)).ref;
+        const { endpoint } = await open();
+        const done = await sync(endpoint, dir);
+        syncedRef = done.ref;
         synced = fingerprint;
+        // In the background: a tool call must not wait for vectors it may not need.
+        void embed(endpoint, done).catch((err: Error) => console.error(`search index not finished: ${err.message}`));
       } catch (err) {
         return { repo: co.repo, ref: co.ref, note: `warning: could not sync local changes: ${(err as Error).message}` };
       }
@@ -67,7 +71,7 @@ export async function serve(dir: string) {
 
   serveStdio(() => {
     const server = new McpServer({ name: 'treehouse', version: '0.1.0' }, {
-      instructions: 'Shared code index of this repository. Prefer repo_map, outline, find_symbol, get_source, trace and impact over grepping and reading whole files.',
+      instructions: 'Shared code index of this repository. Prefer repo_map, outline, find_symbol, search_code, get_source, trace and impact over grepping and reading whole files.',
     });
     for (const tool of TOOLS) {
       server.registerTool(tool.name, { description: tool.description, inputSchema: z.object(tool.shape), annotations: { readOnlyHint: true } },

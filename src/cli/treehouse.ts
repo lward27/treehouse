@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { connect } from './config.ts';
-import { sync } from './sync.ts';
+import { embed, sync } from './sync.ts';
 import { serve } from './mcp.ts';
 
 const USAGE = `usage:
@@ -16,10 +16,15 @@ if (command === 'sync') {
   try {
     const r = await sync(endpoint, dir, (l) => console.error(l), force);
     console.log(`${r.repo}@${r.ref} gen ${r.generation}: ${r.parsed} parsed, ${r.changedFiles} graph files changed, ${r.written} items written, ${r.deleted} deleted in ${(r.ms / 1000).toFixed(1)}s`);
+    // The graph is committed by now, so a failure here only leaves search behind.
+    await embed(endpoint, r, (l) => console.error(l)).catch((err: Error) => {
+      console.error(`search index not finished: ${err.message}`);
+      process.exitCode = 1;
+    });
   } finally {
     endpoint.close();
   }
-  process.exit(0);
+  process.exit();
 } else if (command === 'mcp') {
   await serve(dir);
 } else {

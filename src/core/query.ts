@@ -6,7 +6,7 @@ import { isTestPath } from './lang.ts';
 import { inPK, namePK, outPK, refKey, repoKey, sourcePK, view, wordPK, words } from './keys.ts';
 
 export interface Target { repo?: string; ref?: string }
-interface View { repo: string; ref: string; v: string; meta: Item }
+export interface View { repo: string; ref: string; v: string; meta: Item }
 
 export class QueryError extends Error {}
 
@@ -62,7 +62,7 @@ export function paginate(header: string, lines: string[], maxTokens = 2000, curs
 
 const symbolLine = (s: SymbolItem) => `  ${s.id}  L${s.line}-${s.endLine}  ${s.signature}`;
 
-async function symbols(store: Store, v: string, ids: string[]): Promise<SymbolItem[]> {
+export async function symbols(store: Store, v: string, ids: string[]): Promise<SymbolItem[]> {
   const unique = [...new Set(ids)];
   const rows = await store.getMany(unique.map((id) => ({ PK: v, SK: `S#${id}` })));
   const byId = new Map(rows.map((r) => [(r as unknown as SymbolItem).id, r as unknown as SymbolItem]));

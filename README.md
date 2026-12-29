@@ -40,11 +40,24 @@ Then `treehouse sync path/to/repo`, and connect an agent: see [docs/agents.md](d
 
 ## Tools
 
-`repo_map`, `outline`, `find_symbol`, `get_source`, `trace`, `impact`, `status`. Each takes
+`repo_map`, `outline`, `find_symbol`, `search_code`, `get_source`, `trace`, `impact`, `status`. Each takes
 `max_tokens` and returns a `cursor` when cut off.
 
 `repo_map` expands folders down to `depth` (default 2) below `path`. Deeper folders are listed with
 their file counts under the nearest expanded one, so nothing is left out without saying so.
+
+## Search by meaning
+
+`search_code` finds functions, methods and types from a description, for when the name is not
+known. It is off until the server has an embedding model: set `TREEHOUSE_EMBED_URL` (any server
+with Ollama's `/api/embed`), `TREEHOUSE_EMBED_MODEL` and `TREEHOUSE_EMBED_DIMS` on both functions,
+or `embed` in the chart values.
+
+- A sync commits the graph first, then embeds in bounded steps, so the other tools never wait.
+- Vectors are cached by the hash of the symbol's text. Only changed code is embedded again.
+- They live in DynamoDB as int8 and are compared by brute force in the query function, then
+  merged with name matches.
+- Vectors are tagged with model and size. Two models are never compared with each other.
 
 ## How versions work
 
@@ -58,7 +71,8 @@ their file counts under the nearest expanded one, so nothing is left out without
 - Without a type checker, some method calls are marked `candidate` or are missing.
 - A file over 1 MB, generated code, `vendor`/`node_modules` and likely secret files are not indexed.
 - Old refs and cached parse results are not yet expired.
-- The AWS Terraform is validated but has never been applied.
+- The AWS Terraform is validated but has never been applied, and it configures no embedding model.
+- Each `search_code` call reads all of a ref's vectors. Cached vectors are never expired.
 
 ## Develop
 

@@ -35,6 +35,20 @@ export function call(endpoint: Endpoint, body: unknown): Promise<any> {
   });
 }
 
+/** Embed whatever the last commit changed. A server without this operation is treated as search being off. */
+export async function embed(endpoint: Endpoint, target: { repo: string; ref: string }, log: (line: string) => void = () => {}) {
+  for (let before = Infinity; ;) {
+    const r = await call(endpoint, { op: 'embed', repo: target.repo, ref: target.ref }).catch((err: Error) => {
+      if (/unknown op embed/.test(err.message)) return { enabled: false, remaining: 0 };
+      throw err;
+    });
+    if (!r.enabled || !r.remaining) return;
+    if (r.remaining >= before) throw new Error('embedding is not making progress');
+    before = r.remaining;
+    log(`search index: ${r.remaining} files to go`);
+  }
+}
+
 export async function sync(endpoint: Endpoint, dir: string, log: (line: string) => void = () => {}, force = false) {
   const started = Date.now();
   const co = checkout(dir);
