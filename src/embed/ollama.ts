@@ -1,16 +1,19 @@
 import { prompts, type Embedder } from '../core/embed.ts';
 
 const BATCH = 8;
+/** A search waits this long before answering from keywords alone; a batch of code may take minutes. */
+const QUERY_TIMEOUT = 20_000;
+const BATCH_TIMEOUT = 5 * 60_000;
 
 /** Any server that speaks Ollama's /api/embed. */
 export function ollamaEmbedder(url: string, model: string, dims: number): Embedder {
   const p = prompts(model);
-  const call = async (input: string[]): Promise<number[][]> => {
+  const call = async (input: string[], timeout: number): Promise<number[][]> => {
     const res = await fetch(new URL('/api/embed', url), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ model, input, truncate: true }),
-      signal: AbortSignal.timeout(5 * 60_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!res.ok) throw new Error(`embedding failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
     return ((await res.json()) as { embeddings: number[][] }).embeddings;
@@ -20,10 +23,10 @@ export function ollamaEmbedder(url: string, model: string, dims: number): Embedd
     dims,
     async documents(docs) {
       const out: number[][] = [];
-      for (let i = 0; i < docs.length; i += BATCH) out.push(...await call(docs.slice(i, i + BATCH).map(p.document)));
+      for (let i = 0; i < docs.length; i += BATCH) out.push(...await call(docs.slice(i, i + BATCH).map(p.document), BATCH_TIMEOUT));
       return out;
     },
-    async query(text) { return (await call([p.query(text)]))[0]!; },
+    async query(text) { return (await call([p.query(text)], QUERY_TIMEOUT))[0]!; },
   };
 }
 
