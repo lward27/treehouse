@@ -10,7 +10,7 @@ images:
 # that scripts/deploy-local.sh creates.
 dev: false
 
-# Search by meaning (the search_code tool). Off while url is empty. url is any server with
+# Vectors for the search_code tool; keyword search works without them. Off while url is empty. url is any server with
 # Ollama's /api/embed; dims is how many leading dimensions to keep (a Matryoshka model
 # can be cut short). Changing model or dims re-embeds every ref on its next sync.
 embed:

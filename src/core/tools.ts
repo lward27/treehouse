@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { Store } from './store.ts';
 import * as q from './query.ts';
-import { searchCode } from './semantic.ts';
+import { searchCode } from './search.ts';
 import type { Embedder } from './embed.ts';
 
 const common = {
@@ -44,10 +44,7 @@ export const TOOLS: ToolSpec[] = [
     (s, v, a) => q.findSymbolLines(s, v, a.query, a)),
   viewTool('search_code', 'Find code by what it does ("where are retries backed off") when you do not know its name. Returns ids for get_source, trace and impact.',
     { query: z.string().max(1000), lang: z.string().optional(), path: z.string().optional(), limit: z.number().int().min(1).max(30).optional() },
-    async (s, v, a, c) => {
-      if (!c.embedder) throw new q.QueryError('semantic search is not enabled on this server; use find_symbol');
-      return searchCode(s, c.embedder, v, a.query, a);
-    }),
+    (s, v, a, c) => searchCode(s, c.embedder, v, a.query, a)),
   viewTool('get_source', 'Source of exactly the named symbols (ids from other tools, up to 20).',
     { symbols: z.array(z.string()).min(1).max(20) },
     (s, v, a) => q.source(s, v, a.symbols)),

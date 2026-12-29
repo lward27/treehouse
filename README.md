@@ -46,18 +46,24 @@ Then `treehouse sync path/to/repo`, and connect an agent: see [docs/agents.md](d
 `repo_map` expands folders down to `depth` (default 2) below `path`. Deeper folders are listed with
 their file counts under the nearest expanded one, so nothing is left out without saying so.
 
-## Search by meaning
+## Search by description
 
 `search_code` finds functions, methods and types from a description, for when the name is not
-known. It is off until the server has an embedding model: set `TREEHOUSE_EMBED_URL` (any server
-with Ollama's `/api/embed`), `TREEHOUSE_EMBED_MODEL` and `TREEHOUSE_EMBED_DIMS` on both functions,
-or `embed` in the chart values.
+known. It combines three rankings by reciprocal rank fusion:
 
-- A sync commits the graph first, then embeds in bounded steps, so the other tools never wait.
+- **Sparse:** BM25 over each symbol's path, name, doc comment and body, with identifiers split.
+- **Dense:** one vector per symbol, when an embedding model is configured.
+- **Names:** the same matching `find_symbol` uses.
+
+Sparse and name search need nothing extra. For vectors, set `TREEHOUSE_EMBED_URL` (any server with
+Ollama's `/api/embed`), `TREEHOUSE_EMBED_MODEL` and `TREEHOUSE_EMBED_DIMS` on both functions, or
+`embed` in the chart values. The server can be shared with other users; Treehouse only calls it.
+
+- A sync commits the graph first, then builds search records in bounded steps.
 - Vectors are cached by the hash of the symbol's text. Only changed code is embedded again.
-- They live in DynamoDB as int8 and are compared by brute force in the query function, then
-  merged with name matches.
+- Everything lives in DynamoDB and is ranked by brute force in the query function.
 - Vectors are tagged with model and size. Two models are never compared with each other.
+- If the model cannot be reached, search answers from keywords and says so.
 
 ## How versions work
 
@@ -72,7 +78,7 @@ or `embed` in the chart values.
 - A file over 1 MB, generated code, `vendor`/`node_modules` and likely secret files are not indexed.
 - Old refs and cached parse results are not yet expired.
 - The AWS Terraform is validated but has never been applied, and it configures no embedding model.
-- Each `search_code` call reads all of a ref's vectors. Cached vectors are never expired.
+- Each `search_code` call reads all of a ref's search records. Cached vectors are never expired.
 
 ## Develop
 

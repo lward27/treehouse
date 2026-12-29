@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { TOOLS } from '../core/tools.ts';
 import { connect, type Endpoint } from './config.ts';
 import { checkout, scan } from './repo.ts';
-import { embed, sync } from './sync.ts';
+import { indexSearch, sync } from './sync.ts';
 
 export async function serve(dir: string) {
   let endpoint: Endpoint | undefined;
@@ -42,8 +42,8 @@ export async function serve(dir: string) {
         const done = await sync(endpoint, dir);
         syncedRef = done.ref;
         synced = fingerprint;
-        // In the background: a tool call must not wait for vectors it may not need.
-        void embed(endpoint, done).catch((err: Error) => console.error(`search index not finished: ${err.message}`));
+        // In the background: a tool call must not wait for a search it may not make.
+        void indexSearch(endpoint, done).catch((err: Error) => console.error(`search index not finished: ${err.message}`));
       } catch (err) {
         return { repo: co.repo, ref: co.ref, note: `warning: could not sync local changes: ${(err as Error).message}` };
       }

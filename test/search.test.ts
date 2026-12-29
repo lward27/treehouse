@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Doc, Embedder } from '../src/core/embed.ts';
 import { quantize } from '../src/core/embed.ts';
-import { embedPending } from '../src/core/semantic.ts';
+import { indexSearch } from '../src/core/search.ts';
+import { tokens } from '../src/core/sparse.ts';
 import { MemoryStore } from '../src/core/store.ts';
 import { runTool } from '../src/core/tools.ts';
 import { index } from './helpers.ts';
@@ -34,11 +35,11 @@ async function setup(files: Record<string, string> = FILES) {
 const search = async (store: MemoryStore, embedder: Embedder | undefined, query: string, extra = {}) =>
   (await runTool(store, 'search_code', { query, ...extra }, { embedder })).text.split('\n');
 
-describe('semantic search', () => {
+describe('code search', () => {
   it('ranks by meaning across languages and filters by path', async () => {
     const store = await setup();
     const { embedder } = fake();
-    expect(await embedPending(store, embedder, target)).toEqual({ files: 3, symbols: 3, computed: 3, remaining: 0 });
+    expect(await indexSearch(store, embedder, target)).toEqual({ files: 3, symbols: 3, computed: 3, remaining: 0 });
     expect((await search(store, embedder, 'try again'))[1]).toContain('net.py#send');
     expect((await search(store, embedder, 'login credential'))[1]).toContain('auth.ts#check');
     expect((await search(store, embedder, 'paint it'))[1]).toContain('ui.go#Draw');
@@ -48,11 +49,11 @@ describe('semantic search', () => {
   it('only embeds what changed, and forgets deleted files', async () => {
     const store = await setup();
     const { embedder, seen } = fake();
-    await embedPending(store, embedder, target);
+    await indexSearch(store, embedder, target);
     const { 'ui.go': _gone, ...rest } = FILES;
     await index(store, { ...rest, 'net.py': `${FILES['net.py']}\ndef paint():\n    return 1\n` });
     seen.length = 0;
-    const r = await embedPending(store, embedder, target);
+    const r = await indexSearch(store, embedder, target);
     expect(r).toMatchObject({ files: 1, symbols: 2, computed: 1, remaining: 0 });
     expect(seen.map((d) => d.title)).toEqual(['net.py paint']);
     expect((await search(store, embedder, 'paint it')).join()).not.toContain('ui.go');
@@ -62,24 +63,41 @@ describe('semantic search', () => {
     const store = await setup();
     const { embedder } = fake();
     let now = 0;
-    const r = await embedPending(store, embedder, target, 10, () => (now += 100));
+    const r = await indexSearch(store, embedder, target, 10, () => (now += 100));
     expect(r).toMatchObject({ files: 1, remaining: 2 });
     expect((await search(store, embedder, 'retry'))[1]).toContain('covers 1 of 3 files');
-    await embedPending(store, embedder, target);
+    await indexSearch(store, embedder, target);
     expect((await search(store, embedder, 'retry')).join()).not.toContain('covers');
   });
 
   it('keeps vectors of different models apart', async () => {
     const store = await setup();
-    await embedPending(store, fake().embedder, target);
+    await indexSearch(store, fake().embedder, target);
     const next = fake('other@3');
     expect((await search(store, next.embedder, 'retry'))[1]).toContain('covers 0 of 3 files');
-    expect(await embedPending(store, next.embedder, target)).toMatchObject({ files: 3, computed: 3 });
+    expect(await indexSearch(store, next.embedder, target)).toMatchObject({ files: 3, computed: 3 });
   });
 
-  it('is off without a model', async () => {
+  it('searches by keyword without a model, and adds vectors once there is one', async () => {
     const store = await setup();
-    expect((await search(store, undefined, 'retry'))[0]).toContain('not enabled');
+    expect(await indexSearch(store, undefined, target)).toMatchObject({ files: 3, computed: 0, remaining: 0 });
+    expect((await search(store, undefined, 'password length'))[1]).toContain('auth.ts#check');
+    expect(await indexSearch(store, fake().embedder, target)).toMatchObject({ files: 3, computed: 3 });
+    expect(await indexSearch(store, undefined, target)).toMatchObject({ files: 0 });
+  });
+
+  it('keeps keyword search working when the model is unreachable', async () => {
+    const store = await setup();
+    const down: Embedder = { id: 'fake@3', dims: 3, documents: async () => { throw new Error('connection refused'); }, query: async () => { throw new Error('connection refused'); } };
+    expect(await indexSearch(store, down, target)).toMatchObject({ files: 3, remaining: 3, error: 'connection refused' });
+    const lines = await search(store, down, 'password');
+    expect(lines.join('\n')).toContain('keyword results only');
+    expect(lines.join('\n')).toContain('auth.ts#check');
+  });
+
+  it('splits identifiers into words', () => {
+    expect(tokens('maxRetryCount HTTPServer parse_files retries')).toEqual(
+      ['max', 'retry', 'count', 'maxretrycount', 'http', 'server', 'httpserver', 'parse', 'file', 'parsefile', 'retry']);
   });
 
   it('quantizes to the configured size', () => {
