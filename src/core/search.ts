@@ -18,6 +18,7 @@ import { find, symbols, type View } from './query.ts';
 const MAX_CHARS = 6000;
 /** Keeps a record under DynamoDB's item size limit. */
 const PER_RECORD = 150;
+const SAVE_EVERY = 64;
 /** Change when the tokenizer or the embedded text changes, so records are rebuilt. */
 const VERSION = 1;
 
@@ -38,9 +39,11 @@ async function vectorsFor(store: Store, embedder: Embedder, docs: Doc[]) {
   const keys = docs.map((d) => ({ PK: cachePK(embedder.id, `${d.title}\n${d.text}`), SK: 'V' }));
   const cached = new Map((await store.getMany(keys)).map((i) => [i.PK, i.data as Uint8Array]));
   const missing = keys.map((k, i) => (cached.has(k.PK) ? -1 : i)).filter((i) => i >= 0);
-  if (missing.length) {
-    const vectors = await embedder.documents(missing.map((i) => docs[i]!));
-    const puts = missing.map((i, n) => ({ ...keys[i]!, data: new Uint8Array(quantize(vectors[n]!, embedder.dims).buffer) }));
+  // Saved in steps, so a file too large for one invocation still gets further on the next.
+  for (let at = 0; at < missing.length; at += SAVE_EVERY) {
+    const batch = missing.slice(at, at + SAVE_EVERY);
+    const vectors = await embedder.documents(batch.map((i) => docs[i]!));
+    const puts = batch.map((i, n) => ({ ...keys[i]!, data: new Uint8Array(quantize(vectors[n]!, embedder.dims).buffer) }));
     await store.write(puts);
     for (const p of puts) cached.set(p.PK, p.data);
   }
@@ -151,11 +154,12 @@ export async function searchCode(
   }
   dense.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
 
-  // Name matches join in, so an exact identifier in the query still wins.
+  // Vectors lead: on described queries, equal weights rank worse than vectors alone.
+  // Name matches get the same say, so an exact identifier in the query still wins.
   const ranked = fuse([
-    dense.slice(0, 50).map((s) => s.id),
-    bm25(sparse, query).slice(0, 50).map((s) => s.id),
-    (await find(store, v, query, { path: o.path, limit: 20 })).map((s) => s.id),
+    { ids: dense.slice(0, 50).map((s) => s.id), weight: 3 },
+    { ids: bm25(sparse, query).slice(0, 50).map((s) => s.id), weight: 1 },
+    { ids: (await find(store, v, query, { path: o.path, limit: 20 })).map((s) => s.id), weight: 3 },
   ]);
   const found = (await symbols(store, v.v, ranked.slice(0, 200))).filter((s) => !o.lang || s.lang.startsWith(o.lang)).slice(0, limit);
 

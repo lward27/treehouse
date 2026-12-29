@@ -52,8 +52,8 @@ export function bm25(docs: { id: string; terms: Terms }[], query: string): { id:
 }
 
 /** Reciprocal rank fusion: combines rankings whose scores are not comparable. */
-export function fuse(rankings: string[][]): string[] {
+export function fuse(rankings: { ids: string[]; weight: number }[]): string[] {
   const scores = new Map<string, number>();
-  for (const ids of rankings) ids.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + 1 / (60 + rank)));
+  for (const { ids, weight } of rankings) ids.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + weight / (10 + rank)));
   return [...scores].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id);
 }

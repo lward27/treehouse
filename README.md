@@ -49,7 +49,8 @@ their file counts under the nearest expanded one, so nothing is left out without
 ## Search by description
 
 `search_code` finds functions, methods and types from a description, for when the name is not
-known. It combines three rankings by reciprocal rank fusion:
+known. It combines three rankings by weighted reciprocal rank fusion, with vectors and names
+counting three times as much as BM25:
 
 - **Sparse:** BM25 over each symbol's path, name, doc comment and body, with identifiers split.
 - **Dense:** one vector per symbol, when an embedding model is configured.
