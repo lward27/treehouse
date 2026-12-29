@@ -43,6 +43,9 @@ Then `treehouse sync path/to/repo`, and connect an agent: see [docs/agents.md](d
 `repo_map`, `outline`, `find_symbol`, `get_source`, `trace`, `impact`, `status`. Each takes
 `max_tokens` and returns a `cursor` when cut off.
 
+`repo_map` expands folders down to `depth` (default 2) below `path`. Deeper folders are listed with
+their file counts under the nearest expanded one, so nothing is left out without saying so.
+
 ## How versions work
 
 - A clean checkout updates the shared index of its branch.

@@ -96,19 +96,43 @@ export async function repoMap(store: Store, v: View, path = '', depth = 2): Prom
   const base = path ? `${path.replace(/\/$/, '')}/` : '';
   const rows = await store.query(v.v, { prefix: `MAP#${base === '' ? '' : base}` });
   const lines: string[] = [];
-  const shown = rows.map((r) => ({ r, dir: r.SK.slice(4, -1) }))
-    .filter(({ dir }) => (dir ? dir.split('/').length : 0) - (base ? base.split('/').length - 1 : 0) <= depth)
-    .sort((a, b) => (a.dir < b.dir ? -1 : 1));
+  // Depth is counted below `path`. Folders deeper than that are named under their nearest shown parent.
+  const limit = depth + (base ? base.split('/').length - 1 : 0);
+  const shown: { r: Item; dir: string }[] = [];
+  const hidden = new Map<string, { dir: string; files: number }[]>();
+  for (const r of rows) {
+    const dir = r.SK.slice(4, -1);
+    const parts = dir ? dir.split('/') : [];
+    if (parts.length <= limit) { shown.push({ r, dir }); continue; }
+    if (!(r.files as number)) continue;
+    const parent = parts.slice(0, limit).join('/');
+    const list = hidden.get(parent) ?? hidden.set(parent, []).get(parent)!;
+    list.push({ dir, files: r.files as number });
+  }
+  shown.sort((a, b) => (a.dir < b.dir ? -1 : 1));
   const syms = new Map((await symbols(store, v.v, shown.flatMap(({ r }) => r.top as string[]))).map((s) => [s.id, s]));
   for (const { r, dir } of shown) {
-    if (!(r.files as number)) { if (dir) lines.push(`${dir}/`); continue; }
-    lines.push(`${dir || '.'}/  ${r.files} files (${(r.langs as string[]).join(', ')}): ${(r.names as string[]).slice(0, 8).join(' ')}${(r.files as number) > 8 ? ' ...' : ''}`);
-    for (const id of r.top as string[]) {
-      const s = syms.get(id);
-      if (s) lines.push(`  ${s.id.slice(dir ? dir.length + 1 : 0)}  ${s.kind}`);
-    }
+    if (r.files as number) {
+      lines.push(`${dir || '.'}/  ${r.files} files (${(r.langs as string[]).join(', ')}): ${(r.names as string[]).slice(0, 8).join(' ')}${(r.files as number) > 8 ? ' ...' : ''}`);
+      for (const id of r.top as string[]) {
+        const s = syms.get(id);
+        if (s) lines.push(`  ${s.id.slice(dir ? dir.length + 1 : 0)}  ${s.kind}`);
+      }
+    } else if (dir) lines.push(`${dir}/`);
+    const below = hidden.get(dir);
+    if (below) lines.push(notShown(dir, below));
   }
   return lines.length ? lines : [`no indexed directory "${path}"`];
+}
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+function notShown(parent: string, below: { dir: string; files: number }[]): string {
+  const sorted = below.sort((a, b) => (a.dir < b.dir ? -1 : 1));
+  const names = sorted.slice(0, 6).map((b) => `${b.dir.slice(parent ? parent.length + 1 : 0)}/ (${b.files})`);
+  if (sorted.length > names.length) names.push(`and ${sorted.length - names.length} more`);
+  const files = sorted.reduce((n, b) => n + b.files, 0);
+  return `  + not shown: ${count(sorted.length, 'folder')} with ${count(files, 'file')} below: ${names.join(', ')}. Pass path="${parent || sorted[0]!.dir.split('/')[0]}" or a larger depth.`;
 }
 
 export async function outline(store: Store, v: View, path: string): Promise<string[]> {

@@ -88,6 +88,19 @@ describe('tools', () => {
 });
 
 describe('cases found on real repositories', () => {
+  it('names the folders repo_map leaves out instead of dropping them', async () => {
+    const { store } = await graph({
+      'platform/src/setup.py': 'def setup():\n    pass\n',
+      'platform/src/pkg/app.py': 'def app():\n    pass\n',
+      'platform/src/pkg/models/user.py': 'class User:\n    pass\n',
+    });
+    const call = async (args = {}) => (await runTool(store, 'repo_map', args)).text;
+    expect(await call()).toContain('+ not shown: 2 folders with 2 files below: pkg/ (1), pkg/models/ (1). Pass path="platform/src"');
+    expect(await call({ path: 'platform/src' })).toContain('platform/src/pkg/models/  1 files');
+    expect(await call({ depth: 4 })).not.toContain('not shown');
+    expect(await call({ depth: 1 })).toContain('src/pkg/models/ (1)');
+  });
+
   it('links handlers passed as values', async () => {
     const { edges } = await graph({
       'src/lib.rs': 'mod routes;\n',

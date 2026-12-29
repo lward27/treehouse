@@ -29,7 +29,7 @@ const viewTool = (
 });
 
 export const TOOLS: ToolSpec[] = [
-  viewTool('repo_map', 'Start here: directories with their most-used symbols.',
+  viewTool('repo_map', 'Start here: directories with their most-used symbols. Folders below `depth` (default 2) are named, not expanded.',
     { path: z.string().optional(), depth: z.number().int().min(1).max(6).optional() },
     (s, v, a) => q.repoMap(s, v, a.path, a.depth)),
   viewTool('outline', 'Signatures and line numbers of a file or directory, without bodies. Use instead of reading files.',
