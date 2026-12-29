@@ -85,8 +85,8 @@ export class DynamoStore implements Store {
     const groups: any[][] = [];
     let bytes = Infinity;
     for (const r of requests) {
-      const data = r.PutRequest?.Item.data as Uint8Array | undefined;
-      const size = data ? data.length + 1000 : 4000;
+      const { data, terms } = (r.PutRequest?.Item ?? {}) as { data?: Uint8Array; terms?: Uint8Array };
+      const size = data || terms ? (data?.length ?? 0) + (terms?.length ?? 0) + 1000 : 4000;
       if (bytes + size > 3_000_000 || groups.at(-1)!.length >= 100) { groups.push([]); bytes = 0; }
       groups.at(-1)!.push(r.PutRequest
         ? { Put: { TableName: this.table, Item: r.PutRequest.Item } }

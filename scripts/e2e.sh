@@ -40,6 +40,8 @@ expect "$work" get_source "$(q '"symbols":["make_service"]')" 'return UserServic
 expect "$work" outline "$(q '"path":"go/store/store.go"')" 'func NewStore() *Store'
 expect "$work" repo_map "$(q '"depth":4')" 'rust/src/store/'
 expect "$work" impact "$(q '"paths":["ts/src/auth/session.ts"]')" 'ts/src/api/login.ts'
+# Keyword ranking alone must find this; with a model configured, meaning is ranked in as well.
+expect "$work" search_code "$(q '"query":"create a session for a user"')" 'createSession'
 
 # An uncommitted edit on A is re-parsed alone and stays private to A.
 printf '\nexport function revokeSession(id: string) {}\n' >>"$work/a/ts/src/auth/session.ts"
